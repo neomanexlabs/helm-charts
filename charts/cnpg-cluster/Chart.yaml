@@ -3,7 +3,7 @@ name: cnpg-cluster
 description: Runs a CloudNativePG PostgreSQL cluster on Kubernetes, tuned to stay available on spot and preemptible nodes, with backups, PgBouncer pooling and automatic recovery of stuck replicas.
 
 type: application
-version: 1.1.0
+version: 2.0.0
 appVersion: "1.29.1"
 kubeVersion: ">=1.25.0-0"
 
@@ -33,12 +33,16 @@ annotations:
   artifacthub.io/operator: "false"
   artifacthub.io/prerelease: "false"
   artifacthub.io/changes: |
-    - kind: added
-      description: backup.method plugin moves backups to the Barman Cloud Plugin. The chart renders an ObjectStore with the destination, credentials and retention, points the Cluster at it as WAL archiver, and switches the ScheduledBackup to the plugin method
-    - kind: added
-      description: backup.plugin values for the ObjectStore name, the server name and the instance sidecar configuration
     - kind: changed
-      description: The default stays barmanObjectStore and renders the same Cluster as 1.0.0
+      description: "Breaking: networkPolicy.apiServer.cidr is required when networkPolicy.enabled is true and a rendered policy has egress rules. Renders without it fail with a message that says how to read the API server address"
+    - kind: added
+      description: networkPolicy.apiServer.cidr and networkPolicy.apiServer.port give the instance and pooler policies egress to the Kubernetes API server, which the CloudNativePG instance manager and PgBouncer need on a CNI that enforces NetworkPolicy
+    - kind: added
+      description: networkPolicy.egress.allowGkeMetadataServer (default false) allows egress to the GKE metadata server on 169.254.169.254/32 TCP 80 for Workload Identity backups
+    - kind: fixed
+      description: DNS egress in the cluster and pooler policies targets the kube-dns and node-local-dns pods in kube-system on UDP and TCP 53. The pooler policy allowed UDP only, and neither allowed NodeLocal DNSCache
+    - kind: fixed
+      description: The operator ingress rule allows the instance manager status port 8000 beside 5432 and 9187, so the operator can read instance status under an enforcing CNI
   artifacthub.io/links: |
     - name: Website
       url: https://neomanex.com

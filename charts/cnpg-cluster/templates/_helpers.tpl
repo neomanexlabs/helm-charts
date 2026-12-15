@@ -283,6 +283,46 @@ Return the appropriate API version for NetworkPolicy.
 {{- end }}
 
 {{/*
+NetworkPolicy egress rule for cluster DNS: the DNS service pods and the
+NodeLocal DNSCache pods in kube-system, on UDP and TCP 53. TCP carries
+responses too large for UDP, so both are allowed.
+*/}}
+{{- define "cnpg-cluster.networkPolicy.dnsEgressRule" -}}
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchExpressions:
+          - key: k8s-app
+            operator: In
+            values:
+              - kube-dns
+              - node-local-dns
+  ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- end }}
+
+{{/*
+NetworkPolicy egress rule for the Kubernetes API server. The API server is not
+a pod and a NetworkPolicy cannot match a hostname, so the address comes from
+networkPolicy.apiServer.cidr. The CloudNativePG instance manager and the
+PgBouncer pooler both watch the API server, so both policies carry this rule.
+*/}}
+{{- define "cnpg-cluster.networkPolicy.apiServerEgressRule" -}}
+{{- $msg := "networkPolicy.apiServer.cidr is required when networkPolicy.enabled is true: the instance and pooler pods need egress to the Kubernetes API server. Set it to the API server endpoint address as a CIDR, for example 10.0.0.2/32 (kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes)" -}}
+- to:
+    - ipBlock:
+        cidr: {{ .Values.networkPolicy.apiServer.cidr | required $msg | quote }}
+  ports:
+    - protocol: TCP
+      port: {{ .Values.networkPolicy.apiServer.port | default 443 | int }}
+{{- end }}
+
+{{/*
 Generate the affinity configuration for the cluster.
 Optimized for preemptible nodes with proper anti-affinity.
 */}}

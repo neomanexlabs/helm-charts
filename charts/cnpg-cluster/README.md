@@ -3,7 +3,7 @@
 Runs a [CloudNativePG](https://cloudnative-pg.io) PostgreSQL cluster on Kubernetes from one values file: the `Cluster`, optional PgBouncer poolers, scheduled backups to GCS, S3 or Azure, PodMonitors, NetworkPolicies and External Secrets Operator integration. Its defaults are tuned for clusters that run on spot or preemptible nodes, where a node can disappear at any minute: immediate failover, PVC reuse, soft anti-affinity, and an optional recovery job that rebuilds replicas a reclaimed node left broken. It is for teams who already run the CloudNativePG operator and want one chart for every database instead of hand-written manifests per cluster. It is published by [Neomanex](https://neomanex.com), an AI-native company, and it is the chart we run our own production PostgreSQL on.
 
 ```sh
-helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --version 1.1.0 -f my-values.yaml
+helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --version 2.0.0 -f my-values.yaml
 ```
 
 ## Add the repository
@@ -11,7 +11,7 @@ helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --versio
 ```sh
 helm repo add neomanexlabs https://neomanexlabs.github.io/helm-charts
 helm repo update
-helm install my-postgres neomanexlabs/cnpg-cluster --version 1.1.0 -f my-values.yaml
+helm install my-postgres neomanexlabs/cnpg-cluster --version 2.0.0 -f my-values.yaml
 ```
 
 Both install paths serve the identical package.
@@ -45,6 +45,19 @@ Superuser access is off by default, as in CloudNativePG. With `auth.superuser.en
 ### Client access
 
 When `postgresql.pg_hba` is empty, the cluster accepts scram-sha-256 password logins from the RFC 1918 private ranges only. Set your own list to replace that rule set entirely.
+
+### Network policies
+
+`networkPolicy.enabled: true` renders a NetworkPolicy for the instances and one for the poolers. They limit traffic only on a CNI that enforces NetworkPolicy (Cilium, Calico, GKE Dataplane V2); elsewhere they are accepted and ignored. The policies allow DNS to `kube-dns` and `node-local-dns` in `kube-system`, the operator in `cnpg-system` on 5432, 9187 and 8000, replication between instances, and the Kubernetes API server.
+
+The API server is reached by address, so `networkPolicy.apiServer.cidr` is required. Read the endpoint address and port, then set `networkPolicy.apiServer.cidr` (as a `/32`) and `networkPolicy.apiServer.port`:
+
+```sh
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]} {.items[*].ports[*].port}'
+```
+
+On GKE with backups through Workload Identity, also set `networkPolicy.egress.allowGkeMetadataServer: true`.
 
 ## How it works
 
@@ -224,12 +237,15 @@ The chart renders one CloudNativePG `Cluster` plus the optional resources you tu
 | networkPolicy.allowedCIDRs | list | `[]` | Allow traffic from CIDRs |
 | networkPolicy.allowedNamespaces | list | `[]` | Allow traffic from specified namespaces |
 | networkPolicy.allowedPodLabels | object | `{}` | Allow traffic from pods with these labels |
-| networkPolicy.egress | object | `{"additionalEgress":[],"allowCloudProvider":true,"allowDNS":true,"enabled":true}` | Egress configuration |
+| networkPolicy.apiServer.cidr | string | `""` | CIDR of the Kubernetes API server endpoint, for example `10.0.0.2/32`. Required when `networkPolicy.enabled` is true and a rendered policy has egress rules |
+| networkPolicy.apiServer.port | int | `443` | Port of the API server endpoint (the endpoint port, not the `kubernetes` Service port: 443 on most managed clusters, often 6443 on self-managed ones) |
+| networkPolicy.egress | object | `{"additionalEgress":[],"allowCloudProvider":true,"allowDNS":true,"allowGkeMetadataServer":false,"enabled":true}` | Egress configuration |
 | networkPolicy.egress.additionalEgress | list | `[]` | Additional egress rules |
-| networkPolicy.egress.allowCloudProvider | bool | `true` | Allow cloud provider access (for backups) |
-| networkPolicy.egress.allowDNS | bool | `true` | Allow DNS resolution |
+| networkPolicy.egress.allowCloudProvider | bool | `true` | Allow cloud provider access (for backups): HTTPS to any address while `backup.enabled` is true |
+| networkPolicy.egress.allowDNS | bool | `true` | Allow DNS to the `kube-dns` and `node-local-dns` pods in kube-system, UDP and TCP 53 |
+| networkPolicy.egress.allowGkeMetadataServer | bool | `false` | Allow the GKE metadata server (`169.254.169.254/32`, TCP 80), which GKE Workload Identity needs to issue tokens for backups |
 | networkPolicy.egress.enabled | bool | `true` | Enable egress rules |
-| networkPolicy.enabled | bool | `false` | Enable NetworkPolicy |
+| networkPolicy.enabled | bool | `false` | Enable NetworkPolicy. The limits hold only on a CNI that enforces NetworkPolicy |
 | networkPolicy.poolerEnabled | bool | `true` | Enable NetworkPolicy for pooler |
 | networkPolicy.prometheusNamespace | string | `""` | Prometheus namespace |
 | networkPolicy.prometheusPodSelector | object | `{}` | Prometheus pod selector |

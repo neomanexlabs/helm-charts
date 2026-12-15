@@ -1,0 +1,25 @@
+# Network policy fixture for render-check L: policies on, an rw pooler, GCS
+# backups through workload identity, the API server address set and egress to
+# the GKE metadata server allowed. Every rule the checks look for must come
+# from a first-class value, so this file sets no additionalIngress and no
+# additionalEgress. 192.0.2.10 is a documentation address (RFC 5737).
+networkPolicy:
+  enabled: true
+  apiServer:
+    cidr: 192.0.2.10/32
+  egress:
+    allowGkeMetadataServer: true
+
+pooler:
+  enabled: true
+  instances:
+    - name: rw
+      type: rw
+      replicas: 2
+
+backup:
+  enabled: true
+  provider: gcs
+  gcs:
+    bucket: example
+    gkeEnvironment: true

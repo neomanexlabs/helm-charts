@@ -1,3 +1,40 @@
+## cnpg-cluster 2.0.0
+
+This release makes the NetworkPolicies work on a CNI that enforces them (Cilium, Calico, GKE Dataplane V2). It is a major release because one value becomes required when `networkPolicy.enabled` is true.
+
+**Breaking change**
+
+- `networkPolicy.apiServer.cidr` is required when `networkPolicy.enabled` is true and a rendered policy has egress rules (the default). The CloudNativePG instance manager and PgBouncer both talk to the Kubernetes API server, and a NetworkPolicy can only reach it by IP address. A render without the value fails and names it. Installs with `networkPolicy.enabled: false` (the default) are not affected.
+
+**What changed**
+
+- New `networkPolicy.apiServer.cidr` and `networkPolicy.apiServer.port` (default `443`). Both the cluster and the pooler policy render an egress rule to that address and port. Before, instance pods reached the API server only through the HTTPS backup rule to `0.0.0.0/0`, and pooler pods could not reach it at all.
+- New `networkPolicy.egress.allowGkeMetadataServer` (default `false`) renders egress to the GKE metadata server, `169.254.169.254/32` on TCP 80. Turn it on when backups authenticate through GKE Workload Identity.
+- DNS egress in both policies now targets the `kube-dns` and `node-local-dns` pods in the `kube-system` namespace, on UDP and TCP 53. The pooler policy allowed UDP only, and neither policy allowed NodeLocal DNSCache. The cluster rule no longer matches `kube-dns` pods in other namespaces; add an `additionalEgress` rule if your DNS runs elsewhere.
+- The ingress rule from the `cnpg-system` namespace allows TCP 8000, the instance manager status endpoint the operator polls, beside 5432 and 9187.
+
+**Upgrading**
+
+With `networkPolicy.enabled: false` there is nothing to do: the rendered manifests are identical to 1.1.0 apart from the chart label.
+
+With network policies on, set the API server address before upgrading. Read the endpoint address and port (the endpoint port, which is not always the `kubernetes` Service port 443):
+
+```sh
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]} {.items[*].ports[*].port}'
+```
+
+Then set, for example:
+
+```yaml
+networkPolicy:
+  apiServer:
+    cidr: 10.0.0.2/32   # the address above as a /32; a range when the control plane has several addresses
+    port: 443           # the port above
+```
+
+On GKE with backups through Workload Identity, also set `networkPolicy.egress.allowGkeMetadataServer: true`.
+
 ## cnpg-cluster 1.1.0
 
 **What changed**
