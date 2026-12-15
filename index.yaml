@@ -4,6 +4,69 @@ entries:
   - annotations:
       artifacthub.io/category: database
       artifacthub.io/changes: |
+        - kind: changed
+          description: "Breaking: networkPolicy.apiServer.cidr is required when networkPolicy.enabled is true and a rendered policy has egress rules. Renders without it fail with a message that says how to read the API server address"
+        - kind: added
+          description: networkPolicy.apiServer.cidr and networkPolicy.apiServer.port give the instance and pooler policies egress to the Kubernetes API server, which the CloudNativePG instance manager and PgBouncer need on a CNI that enforces NetworkPolicy
+        - kind: added
+          description: networkPolicy.egress.allowGkeMetadataServer (default false) allows egress to the GKE metadata server on 169.254.169.254/32 TCP 80 for Workload Identity backups
+        - kind: fixed
+          description: DNS egress in the cluster and pooler policies targets the kube-dns and node-local-dns pods in kube-system on UDP and TCP 53. The pooler policy allowed UDP only, and neither allowed NodeLocal DNSCache
+        - kind: fixed
+          description: The operator ingress rule allows the instance manager status port 8000 beside 5432 and 9187, so the operator can read instance status under an enforcing CNI
+      artifacthub.io/images: |
+        - name: postgresql
+          image: ghcr.io/cloudnative-pg/postgresql:17
+        - name: recovery
+          image: alpine/k8s:1.33.5
+      artifacthub.io/license: MIT
+      artifacthub.io/links: |
+        - name: Website
+          url: https://neomanex.com
+        - name: Contact
+          url: https://neomanex.com/contact
+        - name: ConvOps
+          url: https://convops.app
+        - name: Gnosari
+          url: https://gnosari.com
+        - name: Source
+          url: https://github.com/neomanexlabs/helm-charts
+        - name: CloudNativePG documentation
+          url: https://cloudnative-pg.io/documentation/current/
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+    apiVersion: v2
+    appVersion: 1.29.1
+    created: "2026-12-15T10:58:34.765691927Z"
+    description: Runs a CloudNativePG PostgreSQL cluster on Kubernetes, tuned to stay
+      available on spot and preemptible nodes, with backups, PgBouncer pooling and
+      automatic recovery of stuck replicas.
+    digest: 403484885f09034e74ea679b9bc064c52bb1975a6266ed150f23adc7d22f6f53
+    home: https://neomanex.com
+    keywords:
+    - postgresql
+    - postgres
+    - cloudnative-pg
+    - cnpg
+    - high-availability
+    - spot-instances
+    - pgbouncer
+    - backup
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - name: Neomanex
+      url: https://neomanex.com/contact
+    name: cnpg-cluster
+    sources:
+    - https://github.com/neomanexlabs/helm-charts
+    - https://github.com/cloudnative-pg/cloudnative-pg
+    type: application
+    urls:
+    - https://github.com/neomanexlabs/helm-charts/releases/download/cnpg-cluster-2.0.0/cnpg-cluster-2.0.0.tgz
+    version: 2.0.0
+  - annotations:
+      artifacthub.io/category: database
+      artifacthub.io/changes: |
         - kind: added
           description: backup.method plugin moves backups to the Barman Cloud Plugin. The chart renders an ObjectStore with the destination, credentials and retention, points the Cluster at it as WAL archiver, and switches the ScheduledBackup to the plugin method
         - kind: added
@@ -718,4 +781,4 @@ entries:
     urls:
     - https://github.com/neomanexlabs/helm-charts/releases/download/redis-1.1.0/redis-1.1.0.tgz
     version: 1.1.0
-generated: "2026-10-17T15:17:29.116167969Z"
+generated: "2026-12-15T10:58:34.765750687Z"
