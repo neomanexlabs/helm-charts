@@ -41,9 +41,10 @@
 #   L. tests/values-networkpolicy-fixture.yaml: with network policies on, the
 #      cluster and pooler policies allow DNS to kube-dns and node-local-dns in
 #      kube-system on UDP and TCP 53; the operator rule allows the instance
-#      manager status port 8000 beside 5432 and 9187; the pooler policy allows
-#      egress to the Kubernetes API server address (required while that policy
-#      renders, port 443 by default); allowGkeMetadataServer renders egress to
+#      manager status port 8000 beside 5432 and 9187; the cluster and pooler
+#      policies allow egress to the Kubernetes API server address from the
+#      shared networkPolicy.apiServer values (required while a policy with
+#      egress renders, port 443 by default); allowGkeMetadataServer renders egress to
 #      169.254.169.254/32 TCP 80 and nothing when off. None of it comes from
 #      additionalIngress or additionalEgress.
 #
@@ -367,24 +368,32 @@ soft yq_true "$NP_POOLER"  "$DNS_RULE" "network policy L1 (pooler DNS): no egres
 # L2. Operator ingress includes the instance manager status port.
 soft yq_true "$NP_CLUSTER" "$OPERATOR_RULE" "network policy L2 (operator ingress): the cnpg-system rule does not allow TCP 5432, 9187 and 8000"
 
-# L3. Pooler egress to the Kubernetes API server, default port 443, port
-# overridable, and the address required whenever the pooler policy renders.
+# L3. Cluster and pooler egress to the Kubernetes API server from the shared
+# networkPolicy.apiServer values: default port 443, port overridable, and the
+# address required whenever a policy with egress rules renders.
+soft yq_true "$NP_CLUSTER" "$(ipblock_rule 192.0.2.10/32 443)" "network policy L3 (cluster API server): no egress rule to 192.0.2.10/32 on TCP 443"
 soft yq_true "$NP_POOLER" "$(ipblock_rule 192.0.2.10/32 443)" "network policy L3 (pooler API server): no egress rule to 192.0.2.10/32 on TCP 443"
-render "$TMP/np-port.yaml" -f "$NP_FIXTURE" --set networkPolicy.pooler.apiServerPort=6443
+render "$TMP/np-port.yaml" -f "$NP_FIXTURE" --set networkPolicy.apiServer.port=6443
+extract_doc "$TMP/np-port.yaml" NetworkPolicy "component: network-policy" > "$TMP/np-port-cluster.yaml"
 extract_doc "$TMP/np-port.yaml" NetworkPolicy "component: pooler-network-policy" > "$TMP/np-port-pooler.yaml"
+soft yq_true "$TMP/np-port-cluster.yaml" "$(ipblock_rule 192.0.2.10/32 6443)" "network policy L3 (cluster API server port): no egress rule to 192.0.2.10/32 on TCP 6443"
 soft yq_true "$TMP/np-port-pooler.yaml" "$(ipblock_rule 192.0.2.10/32 6443)" "network policy L3 (pooler API server port): no egress rule to 192.0.2.10/32 on TCP 6443"
-soft render_fails "network policy L3 (pooler API server required)" "networkPolicy.pooler.apiServerCidr is required" \
-  -f "$NP_FIXTURE" --set networkPolicy.pooler.apiServerCidr=
-# The address is only required when the pooler policy renders.
-soft render "$TMP/np-nopol.yaml" -f "$NP_FIXTURE" --set networkPolicy.pooler.apiServerCidr= --set networkPolicy.poolerEnabled=false
-soft render "$TMP/np-off.yaml" -f "$NP_FIXTURE" --set networkPolicy.pooler.apiServerCidr= --set networkPolicy.enabled=false
+soft render_fails "network policy L3 (API server required)" "networkPolicy.apiServer.cidr is required" \
+  -f "$NP_FIXTURE" --set networkPolicy.apiServer.cidr=
+# The cluster policy alone still needs it: instances talk to the API server too.
+soft render_fails "network policy L3 (API server required without the pooler policy)" "networkPolicy.apiServer.cidr is required" \
+  -f "$NP_FIXTURE" --set networkPolicy.apiServer.cidr= --set networkPolicy.poolerEnabled=false
+# Not required when no rendered policy has egress rules, or policies are off.
+soft render "$TMP/np-noegress.yaml" -f "$NP_FIXTURE" --set networkPolicy.apiServer.cidr= \
+  --set networkPolicy.poolerEnabled=false --set networkPolicy.egress.enabled=false
+soft render "$TMP/np-off.yaml" -f "$NP_FIXTURE" --set networkPolicy.apiServer.cidr= --set networkPolicy.enabled=false
 
 # L4. GKE metadata server egress for workload identity, off by default.
 soft yq_true "$NP_CLUSTER" "$(ipblock_rule 169.254.169.254/32 80)" "network policy L4 (metadata server on): no egress rule to 169.254.169.254/32 on TCP 80"
 soft lacks "$NP_CLUSTER" "169.254.169.252" "network policy L4 (metadata server on: no GKE metadata proxy port rule)"
 render "$TMP/np-nometa.yaml" -f "$NP_FIXTURE" --set networkPolicy.egress.allowGkeMetadataServer=false
 soft lacks "$TMP/np-nometa.yaml" "169.254.169" "network policy L4 (metadata server off)"
-render "$TMP/np-defaults.yaml" --set networkPolicy.enabled=true --set backup.enabled=true \
+render "$TMP/np-defaults.yaml" --set networkPolicy.enabled=true --set networkPolicy.apiServer.cidr=192.0.2.10/32 --set backup.enabled=true \
   --set backup.provider=gcs --set backup.gcs.bucket=example
 soft lacks "$TMP/np-defaults.yaml" "169.254.169" "network policy L4 (metadata server default off)"
 
@@ -395,4 +404,4 @@ soft lacks "$TMP/np-nodns-cluster.yaml" "port: 53" "network policy L5 (DNS off)"
 
 [ "$L_FAILS" = 0 ] || fail "network policy: $L_FAILS check(s) failed (see above)"
 
-echo "PASS: render-check L (network policy: DNS, operator status port, pooler API server, metadata server)"
+echo "PASS: render-check L (network policy: DNS, operator status port, API server, metadata server)"

@@ -5,8 +5,8 @@
 # additionalEgress. 192.0.2.10 is a documentation address (RFC 5737).
 networkPolicy:
   enabled: true
-  pooler:
-    apiServerCidr: 192.0.2.10/32
+  apiServer:
+    cidr: 192.0.2.10/32
   egress:
     allowGkeMetadataServer: true
 

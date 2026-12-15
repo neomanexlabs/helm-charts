@@ -55,6 +55,19 @@ Superuser access is off by default, as in CloudNativePG. With `auth.superuser.en
 
 When `postgresql.pg_hba` is empty, the cluster accepts scram-sha-256 password logins from the RFC 1918 private ranges only. Set your own list to replace that rule set entirely.
 
+### Network policies
+
+`networkPolicy.enabled: true` renders a NetworkPolicy for the instances and one for the poolers. They limit traffic only on a CNI that enforces NetworkPolicy (Cilium, Calico, GKE Dataplane V2); elsewhere they are accepted and ignored. The policies allow DNS to `kube-dns` and `node-local-dns` in `kube-system`, the operator in `cnpg-system` on 5432, 9187 and 8000, replication between instances, and the Kubernetes API server.
+
+The API server is reached by address, so `networkPolicy.apiServer.cidr` is required. Read the endpoint address and port, then set `networkPolicy.apiServer.cidr` (as a `/32`) and `networkPolicy.apiServer.port`:
+
+```sh
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]} {.items[*].ports[*].port}'
+```
+
+On GKE with backups through Workload Identity, also set `networkPolicy.egress.allowGkeMetadataServer: true`.
+
 ## How it works
 
 The chart renders one CloudNativePG `Cluster` plus the optional resources you turn on. Four behaviours are worth knowing:

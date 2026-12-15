@@ -8,7 +8,10 @@ Features:
 - Configurable allowed namespaces
 - Configurable allowed pod selectors
 - CIDR-based access rules
-- Egress rules for backups and DNS
+- Egress rules for DNS, the Kubernetes API server, backups and, optionally,
+  the GKE metadata server
+
+These limits hold only on a CNI that enforces NetworkPolicy.
 */}}
 {{- if .Values.networkPolicy.enabled }}
 apiVersion: {{ include "cnpg-cluster.networkPolicy.apiVersion" . }}
@@ -61,6 +64,8 @@ spec:
           port: 5432
         - protocol: TCP
           port: 9187  # Metrics
+        - protocol: TCP
+          port: 8000  # Instance manager status endpoint
 
     # Allow from Prometheus (metrics scraping)
     {{- if .Values.networkPolicy.allowPrometheus }}
@@ -143,17 +148,11 @@ spec:
   egress:
     # Allow DNS resolution
     {{- if .Values.networkPolicy.egress.allowDNS }}
-    - to:
-        - namespaceSelector: {}
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - protocol: UDP
-          port: 53
-        - protocol: TCP
-          port: 53
+    {{- include "cnpg-cluster.networkPolicy.dnsEgressRule" . | nindent 4 }}
     {{- end }}
+
+    # Allow the instance manager to reach the Kubernetes API server
+    {{- include "cnpg-cluster.networkPolicy.apiServerEgressRule" . | nindent 4 }}
 
     # Allow replication within cluster
     - to:
@@ -163,6 +162,16 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+
+    # Allow the GKE metadata server (Workload Identity tokens)
+    {{- if .Values.networkPolicy.egress.allowGkeMetadataServer }}
+    - to:
+        - ipBlock:
+            cidr: 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 80
+    {{- end }}
 
     # Allow backup uploads to object storage (HTTPS to any address)
     {{- if and .Values.backup.enabled .Values.networkPolicy.egress.allowCloudProvider }}
@@ -252,13 +261,9 @@ spec:
           port: 5432
 
     # Allow DNS
-    - to:
-        - namespaceSelector: {}
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - protocol: UDP
-          port: 53
+    {{- include "cnpg-cluster.networkPolicy.dnsEgressRule" . | nindent 4 }}
+
+    # Allow PgBouncer to reach the Kubernetes API server
+    {{- include "cnpg-cluster.networkPolicy.apiServerEgressRule" . | nindent 4 }}
 {{- end }}
 {{- end }}

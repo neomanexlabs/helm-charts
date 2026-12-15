@@ -602,8 +602,19 @@ monitoring:
 # =============================================================================
 
 networkPolicy:
-  # -- Enable NetworkPolicy
+  # -- Enable NetworkPolicy. The limits hold only on a CNI that enforces NetworkPolicy
   enabled: false
+
+  # Kubernetes API server address. The CloudNativePG instance manager and the
+  # PgBouncer pooler both talk to the API server, and a NetworkPolicy can only
+  # reach it by IP. Read the endpoint address and port with:
+  #   kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  #     -o jsonpath='{.items[*].endpoints[*].addresses[*]} {.items[*].ports[*].port}'
+  apiServer:
+    # -- CIDR of the Kubernetes API server endpoint, for example `10.0.0.2/32`. Required when `networkPolicy.enabled` is true and a rendered policy has egress rules
+    cidr: ""
+    # -- Port of the API server endpoint (the endpoint port, not the `kubernetes` Service port: 443 on most managed clusters, often 6443 on self-managed ones)
+    port: 443
 
   # -- Allow traffic from specified namespaces
   allowedNamespaces: []
@@ -636,10 +647,12 @@ networkPolicy:
   egress:
     # -- Enable egress rules
     enabled: true
-    # -- Allow DNS resolution
+    # -- Allow DNS to the `kube-dns` and `node-local-dns` pods in kube-system, UDP and TCP 53
     allowDNS: true
-    # -- Allow cloud provider access (for backups)
+    # -- Allow cloud provider access (for backups): HTTPS to any address while `backup.enabled` is true
     allowCloudProvider: true
+    # -- Allow the GKE metadata server (`169.254.169.254/32`, TCP 80), which GKE Workload Identity needs to issue tokens for backups
+    allowGkeMetadataServer: false
     # -- Additional egress rules
     additionalEgress: []
 
