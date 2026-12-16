@@ -3,7 +3,7 @@
 Runs a [CloudNativePG](https://cloudnative-pg.io) PostgreSQL cluster on Kubernetes from one values file: the `Cluster`, optional PgBouncer poolers, scheduled backups to GCS, S3 or Azure, PodMonitors, NetworkPolicies and External Secrets Operator integration. Its defaults are tuned for clusters that run on spot or preemptible nodes, where a node can disappear at any minute: immediate failover, PVC reuse, soft anti-affinity, and an optional recovery job that rebuilds replicas a reclaimed node left broken. It is for teams who already run the CloudNativePG operator and want one chart for every database instead of hand-written manifests per cluster. It is published by [Neomanex](https://neomanex.com), an AI-native company, and it is the chart we run our own production PostgreSQL on.
 
 ```sh
-helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --version 2.0.0 -f my-values.yaml
+helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --version 2.0.1 -f my-values.yaml
 ```
 
 ## Add the repository
@@ -11,7 +11,7 @@ helm install my-postgres oci://ghcr.io/neomanexlabs/charts/cnpg-cluster --versio
 ```sh
 helm repo add neomanexlabs https://neomanexlabs.github.io/helm-charts
 helm repo update
-helm install my-postgres neomanexlabs/cnpg-cluster --version 2.0.0 -f my-values.yaml
+helm install my-postgres neomanexlabs/cnpg-cluster --version 2.0.1 -f my-values.yaml
 ```
 
 Both install paths serve the identical package.

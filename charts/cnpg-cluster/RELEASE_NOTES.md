@@ -1,3 +1,16 @@
+## cnpg-cluster 2.0.1
+
+A patch release for clusters with `networkPolicy.enabled: true` on a CNI that enforces NetworkPolicy.
+
+**What changed**
+
+- Instances of a cluster can reach each other on TCP 8000, the instance manager status endpoint, in both directions, beside replication on 5432. CloudNativePG instances call this endpoint on each other (the primary isolation check and failover), and an enforcing CNI dropped those calls.
+- The pooler policy allows metrics scraping on TCP 9127 only from `networkPolicy.prometheusNamespace` (and `networkPolicy.prometheusPodSelector` when set), like the cluster policy does for 9187. Before, 9127 was open to every namespace. With `prometheusNamespace` empty it stays open to any namespace, as before.
+
+**Upgrading**
+
+No value changes are needed. With `prometheusNamespace` set, check that your Prometheus runs in that namespace before upgrading, or pooler metrics stop being scraped.
+
 ## cnpg-cluster 2.0.0
 
 This release makes the NetworkPolicies work on a CNI that enforces them (Cilium, Calico, GKE Dataplane V2). It is a major release because one value becomes required when `networkPolicy.enabled` is true.

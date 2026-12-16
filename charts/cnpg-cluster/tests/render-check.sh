@@ -45,8 +45,10 @@
 #      policies allow egress to the Kubernetes API server address from the
 #      shared networkPolicy.apiServer values (required while a policy with
 #      egress renders, port 443 by default); allowGkeMetadataServer renders egress to
-#      169.254.169.254/32 TCP 80 and nothing when off. None of it comes from
-#      additionalIngress or additionalEgress.
+#      169.254.169.254/32 TCP 80 and nothing when off; instances reach each
+#      other on 5432 and the status port 8000 in both directions; pooler
+#      metrics (9127) are limited to the Prometheus namespace and pods when
+#      set. None of it comes from additionalIngress or additionalEgress.
 #
 # Usage: tests/render-check.sh   (from the chart root, or pass the chart dir)
 set -euo pipefail
@@ -402,6 +404,32 @@ render "$TMP/np-nodns.yaml" -f "$NP_FIXTURE" --set networkPolicy.egress.allowDNS
 extract_doc "$TMP/np-nodns.yaml" NetworkPolicy "component: network-policy" > "$TMP/np-nodns-cluster.yaml"
 soft lacks "$TMP/np-nodns-cluster.yaml" "port: 53" "network policy L5 (DNS off)"
 
+# L6. Instance peers: ingress and egress between instances of the cluster on
+# 5432 and the instance manager status port 8000, in the SAME rule.
+PEER_IN='[.spec.ingress[]? | select(
+  ([.from[]? | select(.podSelector.matchLabels."cnpg.io/cluster" != null and .namespaceSelector == null)] | length > 0)
+  and ([.ports[]? | select(.protocol == "TCP" and .port == 5432)] | length > 0)
+  and ([.ports[]? | select(.protocol == "TCP" and .port == 8000)] | length > 0)
+)] | length > 0'
+PEER_OUT='[.spec.egress[]? | select(
+  ([.to[]? | select(.podSelector.matchLabels."cnpg.io/cluster" != null and .namespaceSelector == null)] | length > 0)
+  and ([.ports[]? | select(.protocol == "TCP" and .port == 5432)] | length > 0)
+  and ([.ports[]? | select(.protocol == "TCP" and .port == 8000)] | length > 0)
+)] | length > 0'
+soft yq_true "$NP_CLUSTER" "$PEER_IN" "network policy L6 (peer ingress): no rule from the cluster instances on TCP 5432 and 8000"
+soft yq_true "$NP_CLUSTER" "$PEER_OUT" "network policy L6 (peer egress): no rule to the cluster instances on TCP 5432 and 8000"
+
+# L7. Pooler metrics (9127) come from the configured Prometheus namespace when
+# one is set, and from any namespace only when none is.
+POOLER_METRICS_ANY='[.spec.ingress[]? | select(([.ports[]? | select(.port == 9127)] | length > 0) and ([.from[]? | select((.namespaceSelector | tag) == "!!map" and (.namespaceSelector | length) == 0)] | length > 0))] | length > 0'
+POOLER_METRICS_NS='[.spec.ingress[]? | select(([.ports[]? | select(.port == 9127)] | length > 0) and ([.from[]? | select(.namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "monitoring" and .podSelector.matchLabels."app.kubernetes.io/name" == "prometheus")] | length > 0))] | length > 0'
+soft yq_true "$NP_POOLER" "$POOLER_METRICS_ANY" "network policy L7 (pooler metrics, no namespace set): 9127 not open to any namespace"
+render "$TMP/np-promns.yaml" -f "$NP_FIXTURE" --set networkPolicy.prometheusNamespace=monitoring \
+  --set networkPolicy.prometheusPodSelector.app\\.kubernetes\\.io/name=prometheus
+extract_doc "$TMP/np-promns.yaml" NetworkPolicy "component: pooler-network-policy" > "$TMP/np-promns-pooler.yaml"
+soft yq_true "$TMP/np-promns-pooler.yaml" "$POOLER_METRICS_NS" "network policy L7 (pooler metrics scoped): 9127 not limited to Prometheus pods in the monitoring namespace"
+soft yq_true "$TMP/np-promns-pooler.yaml" "($POOLER_METRICS_ANY) | not" "network policy L7 (pooler metrics scoped): 9127 still open to any namespace"
+
 [ "$L_FAILS" = 0 ] || fail "network policy: $L_FAILS check(s) failed (see above)"
 
-echo "PASS: render-check L (network policy: DNS, operator status port, API server, metadata server)"
+echo "PASS: render-check L (network policy: DNS, operator status port, API server, metadata server, instance peers, pooler metrics)"
